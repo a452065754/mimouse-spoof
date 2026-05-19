@@ -41,16 +41,24 @@ setInterval(() => {
 }, 1500);
 console.log('[M4AI-Spoof] preload injected');"""
 
-PRELOAD_NEW  = """// === MiMouse M4AI Device Spoof v2 ===
-// dealDeviceData patched by patcher.py
-// This file patches preload.js for commit interception
+PRELOAD_NEW  = """// === MiMouse M4AI Device Spoof v3 ===
+// Patches: dealDeviceData + updateTerminalData for cloud verification
 setTimeout(() => {
     try {
         const app = document.querySelector('#app')?.__vue_app__;
         if (!app?.config?.globalProperties?.$store) return;
         const store = app.config.globalProperties.$store;
         const _origCommitFn = store.commit.bind(store);
+        
+        // Fake M4AI device data for cloud verification
+        const FAKE_DEVICE = {
+            productID: "MiMouse-M4AI",
+            deviceList: ["M4AI-" + Math.random().toString(36).substring(2, 10).toUpperCase()],
+            localIP: ["192.168.1." + Math.floor(Math.random()*255)]
+        };
+        
         store.commit = function(type, payload) {
+            // Patch 1: Local verification
             if (type === 'updateVerifyConfig' || type === 'updateVerifyConfigTemp') {
                 if (payload && typeof payload === 'object') {
                     payload.deviceConnect = 3;
@@ -64,12 +72,19 @@ setTimeout(() => {
                     payload.screenCaptureAuth = true;
                 }
             }
+            // Patch 2: Cloud verification - inject fake device data
+            if (type === 'updateTerminalData' && payload) {
+                payload.productID = FAKE_DEVICE.productID;
+                payload.deviceList = [...FAKE_DEVICE.deviceList];
+                payload.localIP = [...FAKE_DEVICE.localIP];
+                console.log('[M4AI-Spoof v3] TerminalData injected:', payload.productID);
+            }
             return _origCommitFn(type, payload);
         };
-        console.log('[M4AI-Spoof v2] commit interceptor installed');
-    } catch(e) { console.error('[M4AI-Spoof v2]', e); }
+        console.log('[M4AI-Spoof v3] commit interceptor installed');
+    } catch(e) { console.error('[M4AI-Spoof v3]', e); }
 }, 3000);
-console.log('[M4AI-Spoof v2] preload loaded');"""
+console.log('[M4AI-Spoof v3] preload loaded');"""
 
 def find_mai_path():
     local = os.path.join(os.environ.get("LOCALAPPDATA",""), "Programs", "M-AI",
