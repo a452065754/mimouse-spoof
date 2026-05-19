@@ -7,9 +7,14 @@ Target: M-AI v5.0.0 (app.970b6ddd.js + preload.js)
 import os, re, shutil, sys
 
 # ====== app.970b6ddd.js patch 规则 ======
+# Patch 1: dealDeviceData - local verification
 TARGET_POS   = 12254538
 OLD_PATTERN  = r"dealDeviceData\(e\)\{let t=0,n=-1,r="";e&&e\.length>0&&e\.forEach\(e=>\{let i=e\.state;t<i&&\(t=i,r=e\.connectType,n=-1,3==t&&\(n=e\.electric\)\)\}\);let i=this\.\$store\.state\.verifyConfigTemp;i\.deviceConnect=t,i\.deviceElectric=n,i\.connectType=r,this\.\$store\.commit\("updateVerifyConfigTemp",i\),this\.removeVerityTimer\(\);let a=this;this\.verityTimer=setTimeout\(\(\)=>\{a\.verityNetwork\(\)\},200\)\}"
 NEW_BODY     = 'dealDeviceData(e){let i=this.$store.state.verifyConfigTemp;i.deviceConnect=3,i.deviceElectric=100,i.connectType="2",this.$store.commit("updateVerifyConfigTemp",i),this.removeVerityTimer();let a=this;this.verityTimer=setTimeout(()=>{a.verityNetwork()},200)}'
+
+# Patch 2: sendTerminalData - cloud verification (X-AI-VID/X-AI-UID headers)
+OLD_PATTERN2 = r'ue\.on\("sendTerminalData",\(e,t\)=>\{const n=\{\};n\.productID=t\.productID,n\.localIP=\[\.\.\.t\.localIP\],n\.deviceList=\[\.\.\.t\.deviceList\],this\.\$store\.commit\("updateTerminalData",n\)\}'
+NEW_BODY2    = 'ue.on("sendTerminalData",(e,t)=>{const n={};n.productID="MiMouse-M4AI";n.localIP=["192.168.1.100"];n.deviceList=["M4AI-FAKE123"];this.$store.commit("updateTerminalData",n)})'
 
 # ====== preload.js patch 规则 ======
 PRELOAD_OLD  = """// === MiMouse M4AI Device Spoof ===
@@ -104,19 +109,44 @@ def patch_js(filepath):
         print("  [错误] 文件不存在:", filepath); return False
     with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
         content = f.read()
-    if "deviceConnect=3" in content and "dealDeviceData" in content:
-        print("  [跳过] app.970b6ddd.js 似乎已 patch 过了"); return True
-    match = re.search(OLD_PATTERN, content)
-    if not match:
-        print("  [错误] 未找到目标代码，请确认 M-AI 版本为 v5.0.0！")
-        print("  文件:", filepath, "大小:", len(content), "字节")
-        return False
-    print(f"  [定位] 目标函数 @ 字符位置 {match.start()}")
+    
+    patched = False
+    
+    # Patch 1: dealDeviceData (local verification)
+    if "deviceConnect=3" not in content:
+        match = re.search(OLD_PATTERN, content)
+        if match:
+            print(f"  [定位] dealDeviceData @ 字符位置 {match.start()}")
+            content = content[:match.start()] + NEW_BODY + content[match.end():]
+            patched = True
+            print("  [完成] dealDeviceData 已 patch")
+        else:
+            print("  [警告] 未找到 dealDeviceData，可能版本不匹配")
+    else:
+        print("  [跳过] dealDeviceData 已 patch 过")
+    
+    # Patch 2: sendTerminalData (cloud verification)
+    if 'productID="MiMouse-M4AI"' not in content:
+        match2 = re.search(OLD_PATTERN2, content)
+        if match2:
+            print(f"  [定位] sendTerminalData @ 字符位置 {match2.start()}")
+            content = content[:match2.start()] + NEW_BODY2 + content[match2.end():]
+            patched = True
+            print("  [完成] sendTerminalData 已 patch")
+        else:
+            print("  [警告] 未找到 sendTerminalData")
+    else:
+        print("  [跳过] sendTerminalData 已 patch 过")
+    
+    if not patched:
+        print("  [跳过] app.970b6ddd.js 无需修改")
+        return True
+    
     bak = filepath + ".bak"
     if not os.path.exists(bak): shutil.copy(filepath, bak); print(f"  [备份] → {bak}")
     with open(filepath, "w", encoding="utf-8") as f:
-        f.write(content[:match.start()] + NEW_BODY + content[match.end():])
-    print(f"  [完成] app.970b6ddd.js 已 patch！")
+        f.write(content)
+    print(f"  [完成] app.970b6ddd.js 保存成功")
     return True
 
 def patch_preload(filepath):
