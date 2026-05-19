@@ -16,6 +16,14 @@ NEW_BODY     = 'dealDeviceData(e){let i=this.$store.state.verifyConfigTemp;i.dev
 OLD_PATTERN2 = r'ue\.on\("sendTerminalData",\(e,t\)=>\{const n=\{\};n\.productID=t\.productID,n\.localIP=\[\.\.\.t\.localIP\],n\.deviceList=\[\.\.\.t\.deviceList\],this\.\$store\.commit\("updateTerminalData",n\)\}'
 NEW_BODY2    = 'ue.on("sendTerminalData",(e,t)=>{const n={};n.productID="MiMouse-M4AI";n.localIP=["192.168.1.100"];n.deviceList=["M4AI-FAKE123"];this.$store.commit("updateTerminalData",n)})'
 
+# Patch 3: canIUseMAI - bypass device type check (sets isPassCheck=true)
+OLD_PATTERN3 = r'canIUseMAI\(e=\[\],t="mai"\)\{let n=\(0,E\.ZM\)\(e,t\),r=E\.Rd\.some\(e=>n\.includes\(e\)\);this\.passStatus\(r\),this\.changeUserType\(n\)\}'
+NEW_BODY3    = 'canIUseMAI(e=[],t="mai"){this.passStatus(true),this.changeUserType(["mai"])}'
+
+# Patch 4: checkNormalUser - bypass normal user restriction
+OLD_PATTERN4 = r'checkNormalUser\(\)\{return E\.xH\.includes\(this\.typeParams\.vipType\)&&""!==this\.accountInfo\.userid&&u\.Ay\.getDaysBetween\(this\.\$store\.state\.accountInfo\.createtime\)>this\.\$custom\.checkNormalUserDays\}'
+NEW_BODY4    = 'checkNormalUser(){return false}'
+
 # ====== preload.js patch 规则 ======
 PRELOAD_OLD  = """// === MiMouse M4AI Device Spoof ===
 // 劫持 Vuex store，让设备检测始终返回"全部通过"
@@ -138,6 +146,32 @@ def patch_js(filepath):
     else:
         print("  [跳过] sendTerminalData 已 patch 过")
     
+    # Patch 3: canIUseMAI - bypass device type check
+    if 'passStatus(true)' not in content:
+        match3 = re.search(OLD_PATTERN3, content)
+        if match3:
+            print(f"  [定位] canIUseMAI @ 字符位置 {match3.start()}")
+            content = content[:match3.start()] + NEW_BODY3 + content[match3.end():]
+            patched = True
+            print("  [完成] canIUseMAI 已 patch")
+        else:
+            print("  [警告] 未找到 canIUseMAI")
+    else:
+        print("  [跳过] canIUseMAI 已 patch 过")
+    
+    # Patch 4: checkNormalUser - bypass normal user restriction
+    if 'checkNormalUser(){return false}' not in content:
+        match4 = re.search(OLD_PATTERN4, content)
+        if match4:
+            print(f"  [定位] checkNormalUser @ 字符位置 {match4.start()}")
+            content = content[:match4.start()] + NEW_BODY4 + content[match4.end():]
+            patched = True
+            print("  [完成] checkNormalUser 已 patch")
+        else:
+            print("  [警告] 未找到 checkNormalUser")
+    else:
+        print("  [跳过] checkNormalUser 已 patch 过")
+    
     if not patched:
         print("  [跳过] app.970b6ddd.js 无需修改")
         return True
@@ -166,7 +200,7 @@ def patch_preload(filepath):
 
 def main():
     print("=" * 45)
-    print("  MiMouse M4AI 设备伪装补丁器 v2")
+    print("  MiMouse M4AI 设备伪装补丁器 v4")
     print("=" * 45)
     base = None
     if len(sys.argv) > 1:
